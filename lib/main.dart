@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'dart:convert';
 
 void main() {
   runApp(MyApp());
@@ -10,27 +8,15 @@ void main() {
 // APP
 //////////////////////////////////////////////////
 
-class MyApp extends StatefulWidget {
-  @override
-  _MyAppState createState() => _MyAppState();
-}
-
-class _MyAppState extends State<MyApp> {
-  bool isDark = false;
-
-  void toggleTheme() => setState(() => isDark = !isDark);
-
+class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: isDark
-          ? ThemeData.dark()
-          : ThemeData(
-              scaffoldBackgroundColor: Color(0xFFF5F7FA),
-              primaryColor: Colors.blue,
-            ),
-      home: MainLayout(toggleTheme, isDark),
+      theme: ThemeData(
+        scaffoldBackgroundColor: Color(0xFFF5F7FA),
+      ),
+      home: MainLayout(),
     );
   }
 }
@@ -40,11 +26,6 @@ class _MyAppState extends State<MyApp> {
 //////////////////////////////////////////////////
 
 class MainLayout extends StatefulWidget {
-  final Function toggleTheme;
-  final bool isDark;
-
-  MainLayout(this.toggleTheme, this.isDark);
-
   @override
   _MainLayoutState createState() => _MainLayoutState();
 }
@@ -52,61 +33,39 @@ class MainLayout extends StatefulWidget {
 class _MainLayoutState extends State<MainLayout> {
   int selectedIndex = 0;
 
-  List<Map<String, String>> animals = [];
+  List<Map<String, dynamic>> animals = [];
+  List<Map<String, String>> vaccinations = [];
 
-  @override
-  void initState() {
-    super.initState();
-    loadData();
-  }
-
-  Future<void> loadData() async {
-    final prefs = await SharedPreferences.getInstance();
-    String? data = prefs.getString('animals');
-
-    if (data != null) {
-      animals = (jsonDecode(data) as List)
-          .map((e) => Map<String, String>.from(e))
-          .toList();
-    }
-    setState(() {});
-  }
-
-  Future<void> saveData() async {
-    final prefs = await SharedPreferences.getInstance();
-    prefs.setString('animals', jsonEncode(animals));
-  }
-
-  void addAnimal(Map<String, String> animal) {
-    animals.add(animal);
-    saveData();
-    setState(() {});
+  void addAnimal(Map<String, dynamic> animal) {
+    setState(() => animals.add(animal));
   }
 
   void deleteAnimal(int i) {
-    animals.removeAt(i);
-    saveData();
-    setState(() {});
+    setState(() => animals.removeAt(i));
+  }
+
+  void addVaccination(Map<String, String> v) {
+    setState(() => vaccinations.add(v));
   }
 
   @override
   Widget build(BuildContext context) {
     List pages = [
-      DashboardPage(animals.length),
+      DashboardPage(animals),
       AddAnimalPage(addAnimal),
       AnimalsListPage(animals, deleteAnimal),
-      VaccinationPage(),
-      NotificationPage(),
+      VaccinationPage(vaccinations, addVaccination),
+      HealthCheckPage(),
       SchemesPage(),
     ];
 
     List menu = [
-      "Dashboard",
-      "Add Animal",
-      "Animals List",
-      "Vaccinations",
-      "Notifications",
-      "Government Schemes"
+      {"title": "Dashboard", "icon": Icons.dashboard},
+      {"title": "Add Animal", "icon": Icons.add},
+      {"title": "Animals List", "icon": Icons.list},
+      {"title": "Vaccinations", "icon": Icons.medical_services},
+      {"title": "Health Check", "icon": Icons.monitor_heart},
+      {"title": "Gov Schemes", "icon": Icons.account_balance},
     ];
 
     return Scaffold(
@@ -116,22 +75,35 @@ class _MainLayoutState extends State<MainLayout> {
           // SIDEBAR
           //////////////////////////////////////////
           Container(
-            width: 220,
-            color: Colors.blue[50],
+            width: 230,
+            color: Color(0xFF0B1A33),
             child: Column(
               children: [
+                SizedBox(height: 40),
+                CircleAvatar(child: Text("SA")),
+                SizedBox(height: 10),
+                Text("Smart Animal",
+                    style: TextStyle(color: Colors.white)),
+                Text("Health Monitor",
+                    style: TextStyle(color: Colors.white54)),
                 SizedBox(height: 30),
-                Text("🐄 Smart Animal",
-                    style:
-                        TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                Divider(),
 
                 ...List.generate(menu.length, (i) {
-                  return ListTile(
-                    title: Text(menu[i]),
-                    selected: selectedIndex == i,
-                    selectedTileColor: Colors.blue.withOpacity(0.2),
-                    onTap: () => setState(() => selectedIndex = i),
+                  return Padding(
+                    padding: EdgeInsets.all(8),
+                    child: ListTile(
+                      leading: Icon(menu[i]["icon"],
+                          color: Colors.white),
+                      title: Text(menu[i]["title"],
+                          style: TextStyle(color: Colors.white)),
+                      selected: selectedIndex == i,
+                      selectedTileColor: Colors.blue,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      onTap: () =>
+                          setState(() => selectedIndex = i),
+                    ),
                   );
                 })
               ],
@@ -142,25 +114,9 @@ class _MainLayoutState extends State<MainLayout> {
           // MAIN
           //////////////////////////////////////////
           Expanded(
-            child: Column(
-              children: [
-                Align(
-                  alignment: Alignment.topRight,
-                  child: IconButton(
-                    icon: Icon(widget.isDark
-                        ? Icons.light_mode
-                        : Icons.dark_mode),
-                    onPressed: () => widget.toggleTheme(),
-                  ),
-                ),
-
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.all(20),
-                    child: pages[selectedIndex],
-                  ),
-                )
-              ],
+            child: Padding(
+              padding: EdgeInsets.all(20),
+              child: pages[selectedIndex],
             ),
           )
         ],
@@ -174,53 +130,52 @@ class _MainLayoutState extends State<MainLayout> {
 //////////////////////////////////////////////////
 
 class DashboardPage extends StatelessWidget {
-  final int count;
+  final List animals;
 
-  DashboardPage(this.count);
+  DashboardPage(this.animals);
+
+  String getStatus(double t) {
+    if (t < 38) return "Healthy";
+    if (t <= 40) return "Risk";
+    return "Critical";
+  }
 
   @override
   Widget build(BuildContext context) {
+    int h = 0, r = 0, c = 0;
+
+    for (var a in animals) {
+      double temp = double.tryParse(a["temp"] ?? "0") ?? 0;
+      String s = getStatus(temp);
+
+      if (s == "Healthy") h++;
+      if (s == "Risk") r++;
+      if (s == "Critical") c++;
+    }
+
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text("Dashboard",
-            style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+            style:
+                TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
         SizedBox(height: 20),
-        Container(
-          padding: EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(15),
-          ),
-          child: Column(
-            children: [
-              Text("Total Animals"),
-              Text(count.toString(),
-                  style:
-                      TextStyle(fontSize: 22, fontWeight: FontWeight.bold))
-            ],
-          ),
-        )
+        Row(
+          children: [
+            stat("Total", animals.length.toString()),
+            stat("Healthy", h.toString()),
+            stat("Risk", r.toString()),
+            stat("Critical", c.toString()),
+          ],
+        ),
       ],
     );
   }
-}
 
-//////////////////////////////////////////////////
-// ADD ANIMAL
-//////////////////////////////////////////////////
-
-class AddAnimalPage extends StatelessWidget {
-  final Function addAnimal;
-
-  AddAnimalPage(this.addAnimal);
-
-  @override
-  Widget build(BuildContext context) {
-    String breed = "", age = "", gender = "", owner = "";
-
-    return Center(
+  Widget stat(String t, String v) {
+    return Expanded(
       child: Container(
-        width: 500,
+        margin: EdgeInsets.all(5),
         padding: EdgeInsets.all(20),
         decoration: BoxDecoration(
           color: Colors.white,
@@ -228,49 +183,10 @@ class AddAnimalPage extends StatelessWidget {
         ),
         child: Column(
           children: [
-            Text("Add Animal",
+            Text(t),
+            Text(v,
                 style:
-                    TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-
-            SizedBox(height: 20),
-
-            TextField(
-              decoration: InputDecoration(labelText: "Breed"),
-              onChanged: (v) => breed = v,
-            ),
-
-            TextField(
-              decoration: InputDecoration(labelText: "Age"),
-              onChanged: (v) => age = v,
-            ),
-
-            TextField(
-              decoration: InputDecoration(labelText: "Gender"),
-              onChanged: (v) => gender = v,
-            ),
-
-            TextField(
-              decoration: InputDecoration(labelText: "Owner"),
-              onChanged: (v) => owner = v,
-            ),
-
-            SizedBox(height: 20),
-
-            ElevatedButton(
-              onPressed: () {
-                addAnimal({
-                  "breed": breed,
-                  "age": age,
-                  "gender": gender,
-                  "owner": owner
-                });
-
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text("Animal Added ✅")),
-                );
-              },
-              child: Text("Submit"),
-            )
+                    TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
           ],
         ),
       ),
@@ -279,7 +195,83 @@ class AddAnimalPage extends StatelessWidget {
 }
 
 //////////////////////////////////////////////////
-// ANIMAL LIST (NO CRASH)
+// ADD ANIMAL
+//////////////////////////////////////////////////
+
+class AddAnimalPage extends StatefulWidget {
+  final Function addAnimal;
+
+  AddAnimalPage(this.addAnimal);
+
+  @override
+  _AddAnimalPageState createState() => _AddAnimalPageState();
+}
+
+class _AddAnimalPageState extends State<AddAnimalPage> {
+  String name = "", breed = "", age = "", temp = "";
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Container(
+        width: 450,
+        padding: EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: Color(0xFF1F2A3C),
+          borderRadius: BorderRadius.circular(15),
+        ),
+        child: Column(
+          children: [
+            Text("Register Animal",
+                style: TextStyle(color: Colors.white, fontSize: 22)),
+
+            SizedBox(height: 20),
+
+            input("Name", (v) => name = v),
+            input("Breed", (v) => breed = v),
+            input("Age", (v) => age = v),
+            input("Temperature", (v) => temp = v),
+
+            SizedBox(height: 20),
+
+            ElevatedButton(
+              onPressed: () {
+                widget.addAnimal({
+                  "name": name,
+                  "breed": breed,
+                  "age": age,
+                  "temp": temp
+                });
+              },
+              child: Text("Add Animal"),
+            )
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget input(String l, Function f) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: 10),
+      child: TextField(
+        style: TextStyle(color: Colors.white),
+        onChanged: (v) => f(v),
+        decoration: InputDecoration(
+          hintText: l,
+          hintStyle: TextStyle(color: Colors.white54),
+          filled: true,
+          fillColor: Colors.white10,
+          border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10)),
+        ),
+      ),
+    );
+  }
+}
+
+//////////////////////////////////////////////////
+// ANIMALS LIST
 //////////////////////////////////////////////////
 
 class AnimalsListPage extends StatelessWidget {
@@ -288,81 +280,98 @@ class AnimalsListPage extends StatelessWidget {
 
   AnimalsListPage(this.animals, this.deleteAnimal);
 
-  String date() {
-    final now = DateTime.now();
-    return "${now.day}/${now.month}/${now.year}";
+  @override
+  Widget build(BuildContext context) {
+    return ListView.builder(
+      itemCount: animals.length,
+      itemBuilder: (c, i) {
+        final a = animals[i];
+        return Card(
+          child: ListTile(
+            title: Text(a["name"]),
+            subtitle: Text("${a["breed"]} | ${a["temp"]}°C"),
+            trailing: IconButton(
+              icon: Icon(Icons.delete),
+              onPressed: () => deleteAnimal(i),
+            ),
+          ),
+        );
+      },
+    );
   }
+}
+
+//////////////////////////////////////////////////
+// VACCINATION (FIXED)
+//////////////////////////////////////////////////
+
+class VaccinationPage extends StatefulWidget {
+  final List vaccinations;
+  final Function addVaccination;
+
+  VaccinationPage(this.vaccinations, this.addVaccination);
+
+  @override
+  _VaccinationPageState createState() => _VaccinationPageState();
+}
+
+class _VaccinationPageState extends State<VaccinationPage> {
+  String name = "", date = "";
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text("Animals List",
-            style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+        Text("Vaccination Reminder",
+            style:
+                TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+
+        SizedBox(height: 20),
+
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                decoration: InputDecoration(labelText: "Animal Name"),
+                onChanged: (v) => name = v,
+              ),
+            ),
+            SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                decoration: InputDecoration(labelText: "Date"),
+                onChanged: (v) => date = v,
+              ),
+            ),
+            SizedBox(width: 10),
+            ElevatedButton(
+              onPressed: () {
+                widget.addVaccination({"name": name, "date": date});
+              },
+              child: Text("Add"),
+            )
+          ],
+        ),
 
         SizedBox(height: 20),
 
         Expanded(
-          child: ListView.builder(
-            itemCount: animals.length,
-            itemBuilder: (c, i) {
-              final a = animals[i];
-
-              return Container(
-                margin: EdgeInsets.only(bottom: 20),
-                padding: EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(15),
-                  boxShadow: [
-                    BoxShadow(color: Colors.black12, blurRadius: 5)
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(a["breed"] ?? "No Breed",
-                            style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold)),
-
-                        Container(
-                          padding: EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: Colors.blue.withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(a["gender"] ?? "N/A",
-                              style: TextStyle(color: Colors.blue)),
-                        )
-                      ],
-                    ),
-
-                    SizedBox(height: 10),
-                    Text("Age: ${a["age"] ?? "N/A"} years"),
-                    Text("Owner: ${a["owner"] ?? "Unknown"}"),
-
-                    SizedBox(height: 10),
-                    Text("Added: ${date()}",
-                        style: TextStyle(color: Colors.grey)),
-
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: IconButton(
-                        icon: Icon(Icons.delete, color: Colors.red),
-                        onPressed: () => deleteAnimal(i),
+          child: widget.vaccinations.isEmpty
+              ? Center(child: Text("No reminders yet 😴"))
+              : ListView.builder(
+                  itemCount: widget.vaccinations.length,
+                  itemBuilder: (c, i) {
+                    final v = widget.vaccinations[i];
+                    return Card(
+                      child: ListTile(
+                        leading: Icon(Icons.notifications),
+                        title: Text(v["name"]),
+                        subtitle: Text("Due: ${v["date"]}"),
                       ),
-                    )
-                  ],
+                    );
+                  },
                 ),
-              );
-            },
-          ),
         )
       ],
     );
@@ -370,101 +379,141 @@ class AnimalsListPage extends StatelessWidget {
 }
 
 //////////////////////////////////////////////////
-// VACCINATION
+// HEALTH CHECK (FULL UI RESTORED)
 //////////////////////////////////////////////////
 
-class VaccinationPage extends StatefulWidget {
+class HealthCheckPage extends StatefulWidget {
   @override
-  _VaccinationPageState createState() => _VaccinationPageState();
+  _HealthCheckPageState createState() => _HealthCheckPageState();
 }
 
-class _VaccinationPageState extends State<VaccinationPage> {
-  List<Map<String, String>> vaccinations = [];
+class _HealthCheckPageState extends State<HealthCheckPage> {
+  String selectedAnimal = "General check (no animal)";
+  TextEditingController tempController = TextEditingController();
 
-  String name = "";
-  String date = "";
+  String result = "";
+  Color resultColor = Colors.transparent;
+  String message = "";
 
-  void addVaccination() {
-    if (name.isEmpty || date.isEmpty) return;
+  void checkHealth() {
+    double temp = double.tryParse(tempController.text) ?? 0;
 
-    vaccinations.add({"name": name, "date": date});
+    if (temp < 38) {
+      result = "Healthy";
+      resultColor = Colors.green;
+      message = "Temperature is normal. Animal is healthy.";
+    } else if (temp <= 40) {
+      result = "Risk";
+      resultColor = Colors.orange;
+      message = "Temperature is slightly high. Monitor closely.";
+    } else {
+      result = "Critical";
+      resultColor = Colors.red;
+      message =
+          "Temperature is dangerously high! Immediate veterinary attention required.";
+    }
+
     setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text("Vaccinations",
-            style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text("Health Check",
+              style:
+                  TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+          Text("Predict health status based on temperature",
+              style: TextStyle(color: Colors.grey)),
 
-        TextField(
-          decoration: InputDecoration(labelText: "Animal Name"),
-          onChanged: (v) => name = v,
-        ),
+          SizedBox(height: 20),
 
-        TextField(
-          decoration: InputDecoration(labelText: "Date"),
-          onChanged: (v) => date = v,
-        ),
+          Container(
+            padding: EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(15),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text("Select Animal (optional)"),
+                SizedBox(height: 10),
 
-        ElevatedButton(
-          onPressed: addVaccination,
-          child: Text("Add"),
-        ),
+                DropdownButtonFormField(
+                  value: selectedAnimal,
+                  items: [
+                    "General check (no animal)"
+                  ]
+                      .map((e) => DropdownMenuItem(
+                            value: e,
+                            child: Text(e),
+                          ))
+                      .toList(),
+                  onChanged: (v) {
+                    selectedAnimal = v.toString();
+                  },
+                ),
 
-        Expanded(
-          child: ListView.builder(
-            itemCount: vaccinations.length,
-            itemBuilder: (c, i) {
-              final v = vaccinations[i];
-              return ListTile(
-                title: Text(v["name"] ?? ""),
-                subtitle: Text(v["date"] ?? ""),
-              );
-            },
+                SizedBox(height: 15),
+
+                Text("Body Temperature (°C)"),
+                SizedBox(height: 10),
+
+                TextField(
+                  controller: tempController,
+                  decoration: InputDecoration(
+                    hintText: "e.g. 39.5",
+                    filled: true,
+                    fillColor: Colors.grey[100],
+                  ),
+                ),
+
+                SizedBox(height: 20),
+
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: checkHealth,
+                    child: Text("Check Health Status"),
+                  ),
+                ),
+              ],
+            ),
           ),
-        )
-      ],
+
+          SizedBox(height: 20),
+
+          if (result.isNotEmpty)
+            Container(
+              padding: EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: resultColor.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(15),
+              ),
+              child: Text("$result - ${tempController.text}°C\n$message"),
+            ),
+        ],
+      ),
     );
   }
 }
 
 //////////////////////////////////////////////////
-// NOTIFICATIONS
-//////////////////////////////////////////////////
-
-class NotificationPage extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Center(child: Text("Notifications"));
-  }
-}
-
-//////////////////////////////////////////////////
-// SCHEMES
+// GOV SCHEMES (UPDATED)
 //////////////////////////////////////////////////
 
 class SchemesPage extends StatelessWidget {
-  final List<Map<String, String>> schemes = [
-    {
-      "title": "National Livestock Mission",
-      "desc": "Livestock development & breed improvement",
-      "eligibility": "All farmers",
-      "benefits": "Financial assistance"
-    },
-    {
-      "title": "Dairy Entrepreneurship Development Scheme",
-      "desc": "Support for dairy farms",
-      "eligibility": "Farmers",
-      "benefits": "Subsidy up to 25%"
-    },
-    {
-      "title": "Rashtriya Gokul Mission",
-      "desc": "Indigenous cattle development",
-      "eligibility": "Cattle farmers",
-      "benefits": "Support for native breeds"
-    },
+  final List schemes = [
+    "Vaccination program for disease control",
+    "Statistical data collection",
+    "Milk/Egg/Wool production survey",
+    "Veterinary unit development",
+    "Animal disease control programs",
+    "Poultry support schemes",
+    "Lab strengthening initiatives",
   ];
 
   @override
@@ -475,12 +524,8 @@ class SchemesPage extends StatelessWidget {
             style:
                 TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
         SizedBox(height: 20),
-        ...schemes.map((s) => Card(
-              child: ListTile(
-                title: Text(s["title"]!),
-                subtitle: Text(
-                    "${s["desc"]}\nEligibility: ${s["eligibility"]}\nBenefits: ${s["benefits"]}"),
-              ),
+        ...schemes.map((e) => Card(
+              child: ListTile(title: Text(e)),
             ))
       ],
     );
